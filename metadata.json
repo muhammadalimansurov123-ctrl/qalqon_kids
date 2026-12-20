@@ -1,0 +1,6 @@
+{
+  "name": "QALQON KIDS",
+  "description": "Raqamli himoya. Ishonchli kelajak. AI-Powered Identity Verification & Child Data Protection Platform",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

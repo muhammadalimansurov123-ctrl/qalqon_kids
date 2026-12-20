@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authorized institutional staff member profile with role-based permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "OFFICER", "AUDITOR"] },
+        "department": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "PENDING"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Lawful identity verification request reviewed by authorized staff.",
+      "type": "object",
+      "properties": {
+        "referenceCode": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "documentType": { "type": "string", "enum": ["BIRTH_CERTIFICATE", "GUARDIAN_ID", "SCHOOL_ENROLLMENT", "PASSPORT_ID", "COURT_AUTHORIZATION"] },
+        "documentNumber": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "issuingAuthority": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "expirationDate": { "type": "string", "maxLength": 20 },
+        "purpose": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "legalAuthNumber": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REVIEW_REQUIRED", "UNABLE_TO_VERIFY"] },
+        "isDemo": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "decisionNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceCode", "fullName", "dateOfBirth", "documentType", "documentNumber", "issuingAuthority", "purpose", "legalAuthNumber", "status", "isDemo", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Private institutional document metadata record with retention tracking.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "fileSize": { "type": "number" },
+        "documentType": { "type": "string", "maxLength": 60 },
+        "verificationId": { "type": "string", "maxLength": 128 },
+        "caseId": { "type": "string", "maxLength": 128 },
+        "reviewStatus": { "type": "string", "enum": ["AWAITING_REVIEW", "REVIEWED", "FLAGGED", "ARCHIVED"] },
+        "storageRef": { "type": "string", "maxLength": 260 },
+        "retentionUntil": { "type": "string", "maxLength": 30 },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "mimeType", "fileSize", "documentType", "reviewStatus", "storageRef", "uploadedByUid", "isDemo", "createdAt", "updatedAt"]
+    },
+    "CaseRecord": {
+      "title": "CaseRecord",
+      "description": "Child data protection and verification case managed by authorized officers.",
+      "type": "object",
+      "properties": {
+        "caseNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "WAITING_FOR_REVIEW", "CLOSED"] },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH", "URGENT"] },
+        "assignedOfficerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedOfficerName": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseNumber", "title", "status", "priority", "assignedOfficerUid", "createdByUid", "isDemo", "createdAt", "updatedAt"]
+    },
+    "CaseNote": {
+      "title": "CaseNote",
+      "description": "Immutable case note added by authorized staff.",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseId", "authorUid", "authorName", "content", "createdAt"]
+    },
+    "AIAnalysisResult": {
+      "title": "AIAnalysisResult",
+      "description": "Advisory AI OCR and consistency check result; never makes final decisions.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "maxLength": 128 },
+        "verificationId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["GEMINI_LIVE", "DEMO_FALLBACK"] },
+        "qualityScore": { "type": "number" },
+        "qualityAssessment": { "type": "string", "maxLength": 400 },
+        "expirationCheck": { "type": "string", "maxLength": 200 },
+        "confidenceLevel": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "humanReviewRecommendation": { "type": "string", "maxLength": 500 },
+        "analyzedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "qualityScore", "qualityAssessment", "confidenceLevel", "humanReviewRecommendation", "analyzedByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only security and compliance audit trail.",
+      "type": "object",
+      "properties": {
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["SUPER_ADMIN", "OFFICER", "AUDITOR", "SYSTEM"] },
+        "relatedRecordId": { "type": "string", "maxLength": 128 },
+        "relatedRecordType": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "actorUid", "actorName", "actorRole", "description", "isDemo", "createdAt"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Platform retention, privacy, and session security configuration.",
+      "type": "object",
+      "properties": {
+        "retentionDays": { "type": "number" },
+        "maxUploadSizeMb": { "type": "number" },
+        "requireTwoFactorForAdmins": { "type": "boolean" },
+        "requireLegalAuthRef": { "type": "boolean" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["retentionDays", "maxUploadSizeMb", "requireTwoFactorForAdmins", "requireLegalAuthRef", "sessionTimeoutMinutes", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authorized institutional staff profiles."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "Identity verification requests."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Private document metadata records."
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/CaseRecord" },
+      "description": "Case management records."
+    },
+    "/cases/{caseId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CaseNote" },
+      "description": "Immutable notes inside a case."
+    },
+    "/ai_analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AIAnalysisResult" },
+      "description": "AI-assisted OCR analysis results."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit logs."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "System security and retention settings."
+    }
+  }
+}

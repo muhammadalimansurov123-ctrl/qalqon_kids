@@ -1,0 +1,345 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() && request.auth.token.email == 'muhammadalimansurov123@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        (userDocExists() && userDoc().status == 'ACTIVE')
+      );
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        (userDocExists() && userDoc().role == 'SUPER_ADMIN' && userDoc().status == 'ACTIVE')
+      );
+    }
+
+    function isOfficerOrAdmin() {
+      return isSuperAdmin() || (isActiveStaff() && userDoc().role == 'OFFICER');
+    }
+
+    function isAuditor() {
+      return isActiveStaff() && userDoc().role == 'AUDITOR';
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'status', 'twoFactorEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'department', 'status', 'twoFactorEnabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['SUPER_ADMIN', 'OFFICER', 'AUDITOR']
+        && (!('department' in data) || (data.department is string && data.department.size() <= 120))
+        && data.status in ['ACTIVE', 'SUSPENDED', 'PENDING']
+        && data.twoFactorEnabled is bool;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll(['referenceCode', 'fullName', 'dateOfBirth', 'documentType', 'documentNumber', 'issuingAuthority', 'purpose', 'legalAuthNumber', 'status', 'isDemo', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['referenceCode', 'fullName', 'dateOfBirth', 'documentType', 'documentNumber', 'issuingAuthority', 'expirationDate', 'purpose', 'legalAuthNumber', 'notes', 'status', 'isDemo', 'createdByUid', 'createdByName', 'reviewedByUid', 'decisionNote', 'createdAt', 'updatedAt'])
+        && data.referenceCode is string && data.referenceCode.size() >= 3 && data.referenceCode.size() <= 40 && data.referenceCode.matches('^[A-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.dateOfBirth is string && data.dateOfBirth.size() >= 4 && data.dateOfBirth.size() <= 20
+        && data.documentType in ['BIRTH_CERTIFICATE', 'GUARDIAN_ID', 'SCHOOL_ENROLLMENT', 'PASSPORT_ID', 'COURT_AUTHORIZATION']
+        && data.documentNumber is string && data.documentNumber.size() >= 3 && data.documentNumber.size() <= 50
+        && data.issuingAuthority is string && data.issuingAuthority.size() >= 2 && data.issuingAuthority.size() <= 160
+        && (!('expirationDate' in data) || (data.expirationDate is string && data.expirationDate.size() <= 20))
+        && data.purpose is string && data.purpose.size() >= 3 && data.purpose.size() <= 300
+        && data.legalAuthNumber is string && data.legalAuthNumber.size() >= 3 && data.legalAuthNumber.size() <= 80
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.status in ['PENDING', 'UNDER_REVIEW', 'VERIFIED', 'REVIEW_REQUIRED', 'UNABLE_TO_VERIFY']
+        && data.isDemo is bool
+        && isValidId(data.createdByUid)
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!('reviewedByUid' in data) || isValidId(data.reviewedByUid))
+        && (!('decisionNote' in data) || (data.decisionNote is string && data.decisionNote.size() <= 1000));
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['fileName', 'mimeType', 'fileSize', 'documentType', 'reviewStatus', 'storageRef', 'uploadedByUid', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fileName', 'mimeType', 'fileSize', 'documentType', 'verificationId', 'caseId', 'reviewStatus', 'storageRef', 'retentionUntil', 'uploadedByUid', 'uploadedByName', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 20000000
+        && data.documentType is string && data.documentType.size() >= 2 && data.documentType.size() <= 60
+        && (!('verificationId' in data) || data.verificationId == '' || isValidId(data.verificationId))
+        && (!('caseId' in data) || data.caseId == '' || isValidId(data.caseId))
+        && data.reviewStatus in ['AWAITING_REVIEW', 'REVIEWED', 'FLAGGED', 'ARCHIVED']
+        && data.storageRef is string && data.storageRef.size() >= 3 && data.storageRef.size() <= 260
+        && (!('retentionUntil' in data) || (data.retentionUntil is string && data.retentionUntil.size() <= 30))
+        && isValidId(data.uploadedByUid)
+        && (!('uploadedByName' in data) || (data.uploadedByName is string && data.uploadedByName.size() <= 120))
+        && data.isDemo is bool;
+    }
+
+    function isValidCase(data) {
+      return data.keys().hasAll(['caseNumber', 'title', 'status', 'priority', 'assignedOfficerUid', 'createdByUid', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['caseNumber', 'title', 'description', 'status', 'priority', 'assignedOfficerUid', 'assignedOfficerName', 'createdByUid', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 40 && data.caseNumber.matches('^[A-Z0-9_\\-]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1500))
+        && data.status in ['OPEN', 'IN_PROGRESS', 'WAITING_FOR_REVIEW', 'CLOSED']
+        && data.priority in ['NORMAL', 'HIGH', 'URGENT']
+        && isValidId(data.assignedOfficerUid)
+        && (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 120))
+        && isValidId(data.createdByUid)
+        && data.isDemo is bool;
+    }
+
+    function isValidCaseNote(data, caseId) {
+      return data.keys().hasAll(['caseId', 'authorUid', 'authorName', 'content', 'createdAt'])
+        && data.keys().hasOnly(['caseId', 'authorUid', 'authorName', 'content', 'createdAt'])
+        && data.caseId == caseId
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1200;
+    }
+
+    function isValidAIAnalysis(data) {
+      return data.keys().hasAll(['mode', 'qualityScore', 'qualityAssessment', 'confidenceLevel', 'humanReviewRecommendation', 'analyzedByUid', 'createdAt'])
+        && data.keys().hasOnly(['documentId', 'verificationId', 'mode', 'qualityScore', 'qualityAssessment', 'expirationCheck', 'confidenceLevel', 'humanReviewRecommendation', 'analyzedByUid', 'createdAt'])
+        && (!('documentId' in data) || isValidId(data.documentId))
+        && (!('verificationId' in data) || isValidId(data.verificationId))
+        && data.mode in ['GEMINI_LIVE', 'DEMO_FALLBACK']
+        && data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100
+        && data.qualityAssessment is string && data.qualityAssessment.size() >= 2 && data.qualityAssessment.size() <= 400
+        && (!('expirationCheck' in data) || (data.expirationCheck is string && data.expirationCheck.size() <= 200))
+        && data.confidenceLevel in ['HIGH', 'MEDIUM', 'LOW']
+        && data.humanReviewRecommendation is string && data.humanReviewRecommendation.size() >= 2 && data.humanReviewRecommendation.size() <= 500
+        && isValidId(data.analyzedByUid);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['eventType', 'actorUid', 'actorName', 'actorRole', 'description', 'isDemo', 'createdAt'])
+        && data.keys().hasOnly(['eventType', 'actorUid', 'actorName', 'actorRole', 'relatedRecordId', 'relatedRecordType', 'description', 'isDemo', 'createdAt'])
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 60
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole in ['SUPER_ADMIN', 'OFFICER', 'AUDITOR', 'SYSTEM']
+        && (!('relatedRecordId' in data) || (data.relatedRecordId is string && data.relatedRecordId.size() <= 128))
+        && (!('relatedRecordType' in data) || (data.relatedRecordType is string && data.relatedRecordType.size() <= 60))
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 500
+        && data.isDemo is bool;
+    }
+
+    function isValidSystemSetting(data) {
+      return data.keys().hasAll(['retentionDays', 'maxUploadSizeMb', 'requireTwoFactorForAdmins', 'requireLegalAuthRef', 'sessionTimeoutMinutes', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['retentionDays', 'maxUploadSizeMb', 'requireTwoFactorForAdmins', 'requireLegalAuthRef', 'sessionTimeoutMinutes', 'updatedByUid', 'updatedAt'])
+        && data.retentionDays is number && data.retentionDays >= 30 && data.retentionDays <= 3650
+        && data.maxUploadSizeMb is number && data.maxUploadSizeMb >= 1 && data.maxUploadSizeMb <= 50
+        && data.requireTwoFactorForAdmins is bool
+        && data.requireLegalAuthRef is bool
+        && data.sessionTimeoutMinutes is number && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 480
+        && isValidId(data.updatedByUid);
+    }
+
+    // 1. Users Collection (PII isolated to owner or SUPER_ADMIN)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId && incoming().role == 'OFFICER' && incoming().status == 'PENDING')
+        );
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'department', 'twoFactorEnabled', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // 2. Verification Requests
+    match /verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().createdByUid == request.auth.uid
+      );
+      allow list: if isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().createdByUid == request.auth.uid
+      );
+      allow create: if isValidId(verificationId)
+        && isOfficerOrAdmin()
+        && isValidVerification(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(verificationId)
+        && isOfficerOrAdmin()
+        && isValidVerification(incoming())
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status in ['PENDING', 'UNDER_REVIEW', 'REVIEW_REQUIRED'] || isSuperAdmin())
+        && (
+          isSuperAdmin() ||
+          (existing().createdByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedByUid', 'decisionNote', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(verificationId) && isSuperAdmin();
+    }
+
+    // 3. Private Document Metadata
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().uploadedByUid == request.auth.uid
+      );
+      allow list: if isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().uploadedByUid == request.auth.uid
+      );
+      allow create: if isValidId(documentId)
+        && isOfficerOrAdmin()
+        && isValidDocument(incoming())
+        && incoming().uploadedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(documentId)
+        && isOfficerOrAdmin()
+        && isValidDocument(incoming())
+        && incoming().uploadedByUid == existing().uploadedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (existing().uploadedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'caseId', 'verificationId', 'updatedAt']))
+        );
+      allow delete: if isValidId(documentId) && isSuperAdmin();
+    }
+
+    // 4. Case Management
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().assignedOfficerUid == request.auth.uid || existing().createdByUid == request.auth.uid
+      );
+      allow list: if isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().assignedOfficerUid == request.auth.uid || existing().createdByUid == request.auth.uid
+      );
+      allow create: if isValidId(caseId)
+        && isOfficerOrAdmin()
+        && isValidCase(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(caseId)
+        && isOfficerOrAdmin()
+        && isValidCase(incoming())
+        && incoming().caseNumber == existing().caseNumber
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'CLOSED' || isSuperAdmin())
+        && (
+          isSuperAdmin() ||
+          ((existing().assignedOfficerUid == request.auth.uid || existing().createdByUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'description', 'updatedAt']))
+        );
+      allow delete: if isValidId(caseId) && isSuperAdmin();
+
+      // Master Gate subcollection for Case Notes
+      match /notes/{noteId} {
+        allow get, list: if isValidId(caseId) && isActiveStaff() && (
+          isSuperAdmin() || isAuditor() ||
+          get(/databases/$(database)/documents/cases/$(caseId)).data.assignedOfficerUid == request.auth.uid ||
+          get(/databases/$(database)/documents/cases/$(caseId)).data.createdByUid == request.auth.uid
+        );
+        allow create: if isValidId(caseId) && isValidId(noteId)
+          && isOfficerOrAdmin()
+          && exists(/databases/$(database)/documents/cases/$(caseId))
+          && isValidCaseNote(incoming(), caseId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // 5. AI Analysis Results (immutable once created)
+    match /ai_analyses/{analysisId} {
+      allow get: if isValidId(analysisId) && isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().analyzedByUid == request.auth.uid
+      );
+      allow list: if isActiveStaff() && (
+        isSuperAdmin() || isAuditor() || existing().analyzedByUid == request.auth.uid
+      );
+      allow create: if isValidId(analysisId)
+        && isOfficerOrAdmin()
+        && isValidAIAnalysis(incoming())
+        && incoming().analyzedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 6. Audit Logs (strictly append-only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isSuperAdmin() || isAuditor());
+      allow list: if isSuperAdmin() || isAuditor();
+      allow create: if isValidId(logId)
+        && isActiveStaff()
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 7. System Settings (SUPER_ADMIN only for writes)
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(settingId)
+        && isSuperAdmin()
+        && isValidSystemSetting(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
